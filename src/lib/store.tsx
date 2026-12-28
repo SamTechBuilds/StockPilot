@@ -2,22 +2,26 @@ import {createContext,useContext,useEffect,useState,useCallback,ReactNode} from 
 import {State,Product,Supplier,Customer,Sale,Movement,Settings,Method,PayStatus} from '../types';
 import {seed} from './seed';
 const KEY='stockpilot-v1';
-const load=():State=>{try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch{}return seed()};
+/** Accept saved data or a backup file; returns null when the shape is wrong. */
+export function migrate(d:any):State|null{if(!d||!['products','suppliers','customers','sales','movements'].every(k=>Array.isArray(d[k])))return null;
+ const base=seed().settings;return{products:d.products,suppliers:d.suppliers,customers:d.customers,sales:d.sales,movements:d.movements,settings:{...base,...(d.settings||{})}}}
+const load=():State=>{try{const r=localStorage.getItem(KEY);if(r){const m=migrate(JSON.parse(r));if(m)return m}}catch{}return seed()};
 export type SaleInput={customerId:string;customerName:string;customerPhone:string;items:{productId:string;qty:number}[];discount:number;method:Method;status:PayStatus;paid:number};
 type Err=string|null;
 interface Ctx{s:State;money:(n:number)=>string;toasts:{id:number;m:string;k:string}[];toast:(m:string,k?:'ok'|'err'|'warn')=>void;
  saveProduct:(p:Product)=>Err;deleteProduct:(id:string)=>Err;
  moveStock:(i:{productId:string;type:'in'|'out'|'adjust';qty:number;reason:string;date:string})=>Err;
  createSale:(i:SaleInput)=>{err?:string;sale?:Sale};recordPayment:(id:string,amt:number)=>Err;
+ receiveMany:(lines:{productId:string;qty:number}[],reason:string)=>Err;restore:(d:any)=>Err;
  saveSupplier:(x:Supplier)=>Err;deleteSupplier:(id:string)=>Err;saveCustomer:(c:Customer)=>Err;saveSettings:(x:Settings)=>void;reset:()=>void}
 const C=createContext<Ctx>(null as any);
 export const useApp=()=>useContext(C);
 const uid=(p:string)=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 export function Provider({children}:{children:ReactNode}){
  const [s,setS]=useState<State>(load);const [toasts,setT]=useState<Ctx['toasts']>([]);
- useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(s))},[s]);
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}},[s]);
  const toast=useCallback((m:string,k:'ok'|'err'|'warn'='ok')=>{const id=Date.now()+Math.random();setT(t=>[...t,{id,m,k}]);setTimeout(()=>setT(t=>t.filter(x=>x.id!==id)),4000)},[]);
- const money=(n:number)=>{try{return new Intl.NumberFormat(s.settings.currency==='INR'?'en-IN':'en-US',{style:'currency',currency:s.settings.currency,maximumFractionDigits:2}).format(n)}catch{return String(n)}};
+ const money=(n:number)=>{try{return new Intl.NumberFormat(s.settings.currency==='INR'?'en-IN':'en-US',{style:'currency',currency:s.settings.currency,minimumFractionDigits:Number.isInteger(Math.round(n*100)/100)?0:2,maximumFractionDigits:2}).format(n)}catch{return String(n)}};
  const stockAlert=(p:{name:string;min:number},after:number)=>{if(after<=0)toast(`${p.name} is OUT OF STOCK`,'err');else if(after<=p.min)toast(`Low stock: ${p.name} has ${after} left`,'warn')};
  const saveProduct=(p:Product):Err=>{
   if(!p.name.trim()||!p.sku.trim())return 'Name and SKU are required';
@@ -51,11 +55,15 @@ export function Provider({children}:{children:ReactNode}){
   toast(`Invoice ${invoice} created`);items.forEach(it=>{const p=s.products.find(x=>x.id===it.productId)!;stockAlert(p,p.qty-it.qty)});return {sale}};
  const recordPayment=(id:string,amt:number):Err=>{const x=s.sales.find(v=>v.id===id);if(!x)return 'Invoice not found';if(!(amt>0))return 'Enter an amount above 0';if(amt>x.total-x.paid)return 'Amount exceeds balance due';
   const paid=x.paid+amt;setS({...s,sales:s.sales.map(v=>v.id===id?{...v,paid,status:paid>=v.total?'Paid':'Partially Paid'}:v)});toast('Payment recorded');return null};
+ const receiveMany:Ctx['receiveMany']=(lines,reason)=>{const ok=lines.filter(l=>l.qty>0);if(!ok.length)return 'Enter a quantity for at least one item';if(ok.some(l=>!Number.isInteger(l.qty)))return 'Quantities must be whole numbers';
+  const now=new Date().toISOString();const mv:Movement[]=[];const products=s.products.map(p=>{const l=ok.find(x=>x.productId===p.id);if(!l)return p;mv.push({id:uid('m'),date:now,productId:p.id,type:'in',qty:l.qty,before:p.qty,after:p.qty+l.qty,reason});return{...p,qty:p.qty+l.qty}});
+  setS({...s,products,movements:[...s.movements,...mv]});toast(`Received ${ok.reduce((a,l)=>a+l.qty,0)} units across ${ok.length} product${ok.length>1?'s':''}`);return null};
+ const restore=(d:any):Err=>{const m=migrate(d);if(!m)return 'This is not a SalesStockPilot backup file';setS(m);toast('Backup restored');return null};
  const saveSupplier=(x:Supplier):Err=>{if(!x.name.trim())return 'Supplier name is required';const ex=s.suppliers.some(v=>v.id===x.id);setS({...s,suppliers:ex?s.suppliers.map(v=>v.id===x.id?x:v):[...s.suppliers,x]});toast('Supplier saved');return null};
  const deleteSupplier=(id:string):Err=>{const n=s.products.filter(p=>p.supplierId===id).length;if(n)return `Cannot delete: ${n} product(s) are linked to this supplier`;setS({...s,suppliers:s.suppliers.filter(v=>v.id!==id)});toast('Supplier deleted');return null};
  const saveCustomer=(c:Customer):Err=>{if(!c.name.trim())return 'Customer name is required';const ex=s.customers.some(v=>v.id===c.id);
   setS({...s,customers:ex?s.customers.map(v=>v.id===c.id?c:v):[...s.customers,c],sales:s.sales.map(v=>v.customerId===c.id?{...v,customerName:c.name,customerPhone:c.phone}:v)});toast('Customer saved');return null};
  const saveSettings=(x:Settings)=>{setS({...s,settings:x});toast('Settings saved')};
  const reset=()=>{setS(seed());toast('Demo data restored')};
- return <C.Provider value={{s,money,toasts,toast,saveProduct,deleteProduct,moveStock,createSale,recordPayment,saveSupplier,deleteSupplier,saveCustomer,saveSettings,reset}}>{children}</C.Provider>}
+ return <C.Provider value={{s,money,toasts,toast,saveProduct,deleteProduct,moveStock,createSale,recordPayment,receiveMany,restore,saveSupplier,deleteSupplier,saveCustomer,saveSettings,reset}}>{children}</C.Provider>}
 export const uidOf=uid;

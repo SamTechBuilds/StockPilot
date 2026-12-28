@@ -7,7 +7,7 @@ const CATS:Record<string,[string,number][]>={
 'Home & Kitchen':[['Steel Water Bottle 1L',260],['Non-stick Tawa 28cm',420],['Glass Food Container Set',540],['Microfiber Cloth (3)',90],['Dish Wash Liquid 750ml',105],['Plastic Storage Box 20L',240]]};
 const SUP=[['Sri Lakshmi Traders','Ramesh Kumar','Chennai'],['Annapurna Wholesale','Meena Iyer','Coimbatore'],['Bharat Electronics Hub','Suresh Reddy','Hyderabad'],['Deccan Stationers','Anita Rao','Bengaluru'],['Kaveri Distributors','Mohan Das','Salem'],['Nilgiri Care Products','Priya Nair','Kochi'],['Urban Home Supplies','Vikram Shah','Pune'],['Metro Cash & Carry Agency','Farida Khan','Mumbai']];
 const CUS=['Arjun Mehta','Divya Krishnan','Karthik Raman','Lakshmi Narayanan','Mohammed Irfan','Nisha Patel','Pooja Sharma','Rahul Verma','Sangeetha Pillai','Tarun Gupta','Uma Maheswari','Vijay Anand','Waseem Ahmed','Yamini Subramanian','Zoya Fernandes'];
-export const SEED_DEFAULTS={business:'StockPilot Retail Demo',phone:'+91 98765 43210',email:'hello@stockpilot.example',address:'12, Market Road, Salem, Tamil Nadu 636001',currency:'INR',minDefault:10};
+export const SEED_DEFAULTS={business:'Sunrise Supermart (Demo)',phone:'+91 98765 43210',email:'hello@sunrise-store.example',address:'12, Market Road, Salem, Tamil Nadu 636001',currency:'INR',minDefault:10};
 export function seed(now=new Date()):State{
  let r=7;const rnd=()=>{r=(r*16807)%2147483647;return r/2147483647};
  const day=(d:number,h=11)=>{const t=new Date(now);t.setDate(t.getDate()-d);t.setHours(h,Math.floor(rnd()*59),0,0);return t.toISOString()};
@@ -18,7 +18,7 @@ export function seed(now=new Date()):State{
   products.push({id:'p'+(k+1),name,sku:cat.slice(0,3).toUpperCase()+'-'+String(k+1).padStart(3,'0'),barcode:'890'+String(1000000000+k*7919).slice(0,10),category:cat,description:`${name} — quality assured retail pack.`,buy,sell:Math.round(buy*(1.15+rnd()*0.2)),qty:f,min:10,supplierId:suppliers[(ci+j)%8].id,image:''});k++}));
  const sold:Record<string,number>={};const sales:Sale[]=[];const mv:Movement[]=[];
  const methods:Method[]=['Cash','UPI','Card','Other'];
- for(let i=0;i<20;i++){const d=day(28-Math.round(i*1.4));const n=1+Math.floor(rnd()*3);const items=[];const used=new Set<string>();
+ for(let i=0;i<64;i++){const d=day(29-Math.floor(i*30/64),9+Math.floor(rnd()*11));const n=1+Math.floor(rnd()*3);const items=[];const used=new Set<string>();
   while(items.length<n){const p=products[Math.floor(rnd()*products.length)];if(used.has(p.id))continue;used.add(p.id);const q=1+Math.floor(rnd()*4);sold[p.id]=(sold[p.id]||0)+q;items.push({productId:p.id,name:p.name,qty:q,price:p.sell,cost:p.buy})}
   const subtotal=items.reduce((a,x)=>a+x.qty*x.price,0);const discount=i%4===0?Math.round(subtotal*0.05):0;const total=subtotal-discount;
   const st:PayStatus=i%6===5?'Pending':i%6===3?'Partially Paid':'Paid';const paid=st==='Paid'?total:st==='Pending'?0:Math.round(total/2);const c=customers[i%15];
