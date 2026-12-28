@@ -1,11 +1,19 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';import {Download,Upload,Save} from 'lucide-react';
 import {useApp} from '../lib/store';
-import {Head,Field,Confirm} from '../components/ui';
-export default function SettingsPage(){const {s,saveSettings,reset}=useApp();const [x,setX]=useState(s.settings);const [c,setC]=useState(false);
- return <div><Head title="Settings"/><div className="card max-w-2xl grid sm:grid-cols-2 gap-3">
+import {Head,Field,Confirm,Err} from '../components/ui';
+export default function SettingsPage(){const {s,saveSettings,reset,restore,toast}=useApp();const [x,setX]=useState(s.settings);const [c,setC]=useState(false);const [e,setE]=useState<string|null>(null);const ref=useRef<HTMLInputElement>(null);
+ const backup=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'SalesStockPilot',version:2,...s},null,2)],{type:'application/json'}));a.download=`salesstockpilot-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();toast('Backup downloaded')};
+ const load=async(f?:File)=>{if(!f)return;try{const d=JSON.parse(await f.text());const r=restore(d);setE(r);if(!r&&d.settings)setX({...s.settings,...d.settings})}catch{setE('This file could not be read as JSON')}if(ref.current)ref.current.value=''};
+ return <div><Head title="Settings" sub="Shop details, defaults and your data"/><div className="grid max-w-5xl gap-4 lg:grid-cols-[1.3fr_1fr]">
+  <section className="card"><h2 className="card-t">Shop details</h2><p className="text-xs text-coal-500">Printed on invoices and purchase orders.</p><div className="mt-4 grid gap-3 sm:grid-cols-2">
   <Field label="Business name"><input className="input" value={x.business} onChange={e=>setX({...x,business:e.target.value})}/></Field><Field label="Phone"><input className="input" value={x.phone} onChange={e=>setX({...x,phone:e.target.value})}/></Field>
   <Field label="Email"><input className="input" value={x.email} onChange={e=>setX({...x,email:e.target.value})}/></Field><Field label="Currency"><select className="input" value={x.currency} onChange={e=>setX({...x,currency:e.target.value})}><option value="INR">INR (₹)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option></select></Field>
   <div className="sm:col-span-2"><Field label="Address"><input className="input" value={x.address} onChange={e=>setX({...x,address:e.target.value})}/></Field></div>
-  <Field label="Default low-stock threshold (for new products)"><input type="number" min={0} className="input" value={x.minDefault} onChange={e=>setX({...x,minDefault:+e.target.value})}/></Field>
-  <div className="sm:col-span-2 flex gap-2 justify-between"><button className="btn btn-p" onClick={()=>saveSettings(x)}>Save settings</button><button className="btn btn-d" onClick={()=>setC(true)}>Reset demo data</button></div></div>
- {c&&<Confirm msg="This erases ALL current data (products, sales, customers, history) and restores the demo data. Continue?" onNo={()=>setC(false)} onYes={()=>{reset();setC(false);setX(s.settings)}}/>}</div>}
+  <Field label="Default low-stock threshold (new products)"><input type="number" min={0} className="input" value={x.minDefault} onChange={e=>setX({...x,minDefault:Math.max(0,+e.target.value)})}/></Field></div>
+  <button className="btn btn-p mt-4" onClick={()=>{if(!x.business.trim()){setE('Business name is required');return}setE(null);saveSettings({...x,business:x.business.trim()})}}><Save size={16}/>Save settings</button></section>
+  <section className="card"><h2 className="card-t">Backup &amp; restore</h2><p className="mt-1 text-sm text-coal-600">Everything lives in this browser only. Download a backup to keep it safe or move it to another device.</p>
+   <p className="mt-3 rounded-lg bg-coal-50 px-3 py-2 text-xs text-coal-500">{s.products.length} products · {s.sales.length} invoices · {s.customers.length} customers · {s.suppliers.length} suppliers · {s.movements.length} stock moves</p>
+   <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-dark" onClick={backup}><Download size={16}/>Download backup</button><button className="btn" onClick={()=>ref.current?.click()}><Upload size={16}/>Restore from file</button><input ref={ref} type="file" accept="application/json" hidden aria-label="Backup file" onChange={e=>load(e.target.files?.[0])}/></div>
+   <div className="mt-5 border-t border-coal-100 pt-4"><h3 className="text-sm font-bold">Demo data</h3><p className="mt-1 text-sm text-coal-600">Erase your changes and restore the fictional sample shop.</p><button className="btn btn-d mt-3" onClick={()=>setC(true)}>Reset demo data</button></div></section></div>
+ <div className="max-w-5xl"><Err e={e}/></div>
+ {c&&<Confirm yes="Reset" msg="This erases ALL current data (products, sales, customers, history) and restores the demo data. Continue?" onNo={()=>setC(false)} onYes={()=>{reset();setC(false);location.reload()}}/>}</div>}
