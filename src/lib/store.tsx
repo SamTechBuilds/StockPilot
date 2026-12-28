@@ -4,7 +4,10 @@ import {seed} from './seed';
 const KEY='stockpilot-v1';
 /** Accept saved data or a backup file; returns null when the shape is wrong. */
 export function migrate(d:any):State|null{if(!d||!['products','suppliers','customers','sales','movements'].every(k=>Array.isArray(d[k])))return null;
- const base=seed().settings;return{products:d.products,suppliers:d.suppliers,customers:d.customers,sales:d.sales,movements:d.movements,settings:{...base,...(d.settings||{})}}}
+ const base=seed().settings;const st={...base,...(d.settings||{})};
+ /* v1 demo used the old product name as the shop name — rename it, keep anything the user typed */
+ if(st.business==='StockPilot Retail Demo')st.business=base.business;if(st.email==='hello@stockpilot.example')st.email=base.email;
+ return{products:d.products,suppliers:d.suppliers,customers:d.customers,sales:d.sales,movements:d.movements,settings:st}}
 const load=():State=>{try{const r=localStorage.getItem(KEY);if(r){const m=migrate(JSON.parse(r));if(m)return m}}catch{}return seed()};
 export type SaleInput={customerId:string;customerName:string;customerPhone:string;items:{productId:string;qty:number}[];discount:number;method:Method;status:PayStatus;paid:number};
 type Err=string|null;
